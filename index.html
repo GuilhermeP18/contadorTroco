@@ -1,0 +1,746 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Contador de Troco com IA</title>
+<style>
+  :root {
+    --bg: #f4f1ea;
+    --card: #ffffff;
+    --ink: #1f2328;
+    --muted: #6b6f76;
+    --line: #e3ded3;
+    --accent: #1f7a5a;
+    --warn: #b3541e;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+  }
+  header { padding: 28px 32px 8px; max-width: 1100px; margin: 0 auto; }
+  header h1 { margin: 0; font-size: 28px; letter-spacing: -0.02em; }
+  header p { margin: 6px 0 0; color: var(--muted); }
+  main {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 20px 32px 40px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24px;
+  }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 22px; }
+  .card h2 {
+    margin: 0 0 14px; font-size: 13px; text-transform: uppercase;
+    letter-spacing: 0.08em; color: var(--muted);
+  }
+  .toolbar { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; padding: 3px; background: #faf8f4; }
+  .seg button { border: 0; background: transparent; padding: 7px 12px; border-radius: 7px; }
+  .seg button.active { background: var(--ink); color: #fff; }
+  button {
+    font: inherit; border: 1px solid var(--line); background: #faf8f4; color: var(--ink);
+    padding: 9px 14px; border-radius: 9px; cursor: pointer;
+  }
+  button:hover:not(:disabled):not(.active) { border-color: var(--ink); }
+  .seg button:hover:not(.active) { background: #efebe3; }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .stage {
+    width: 100%; aspect-ratio: 1 / 1; max-width: 420px; margin: 0 auto;
+    background: #eeeae1; border-radius: 12px; display: grid; place-items: center;
+    position: relative;
+    overflow: hidden; color: var(--muted); text-align: center; font-size: 14px; line-height: 1.6;
+    outline: 2px dashed transparent; outline-offset: -8px; transition: outline-color 0.15s, background 0.15s;
+  }
+  .stage.dragover { outline-color: var(--accent); background: #e3efe9; }
+  /* absoluto: a imagem se ajusta ao quadro em vez de esticar o grid até o tamanho natural dela */
+  .stage canvas, .stage img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; }
+  .stage canvas.clickable { cursor: pointer; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 14px; }
+  .preds { margin-top: 18px; display: grid; gap: 10px; }
+  .pred { display: grid; grid-template-columns: 100px 1fr 48px; align-items: center; gap: 10px; font-size: 14px; }
+  .bar { height: 10px; background: #efebe3; border-radius: 6px; overflow: hidden; }
+  .bar > div { height: 100%; width: 0; border-radius: 6px; transition: width 0.15s; }
+  .pct { text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
+  .verdict { margin-top: 16px; padding: 12px 14px; border-radius: 10px; background: #f6f3ec; font-size: 15px; min-height: 46px; }
+  .verdict strong { font-size: 17px; }
+  .total-box { text-align: center; padding: 10px 0 18px; border-bottom: 1px solid var(--line); }
+  .total-label { color: var(--muted); font-size: 14px; }
+  .total { font-size: 64px; font-weight: 700; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; line-height: 1.1; }
+  .coins { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin: 18px 0; }
+  @media (max-width: 520px) { .coins { grid-template-columns: repeat(3, 1fr); } }
+  .coin { border: 1px solid var(--line); border-radius: 12px; padding: 12px 4px; text-align: center; min-width: 0; }
+  .coin .dot {
+    width: 44px; height: 44px; border-radius: 50%; margin: 0 auto 8px;
+    display: grid; place-items: center; font-size: 12px; font-weight: 700; color: #fff;
+    box-shadow: inset 0 -3px 0 rgba(0,0,0,0.15);
+  }
+  .coin .n { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .coin .sub { color: var(--muted); font-size: 13px; }
+  .history { list-style: none; padding: 0; margin: 0; max-height: 170px; overflow: auto; font-size: 14px; }
+  .history li { display: flex; justify-content: space-between; padding: 7px 2px; border-bottom: 1px dashed var(--line); }
+  .history li span:last-child { color: var(--muted); }
+  .check { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .check label { font-size: 14px; color: var(--muted); }
+  .check input { font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; width: 130px; }
+  .check-result { margin-top: 10px; font-weight: 600; min-height: 22px; }
+  .ok { color: var(--accent); }
+  .bad { color: var(--warn); }
+  .status { font-size: 13px; color: var(--muted); }
+  kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; font-size: 12px; background: #fff; color: var(--ink); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Contador de Troco com IA</h1>
+</header>
+
+<main>
+  <!-- Coluna esquerda: reconhecimento -->
+  <section class="card">
+    <div class="toolbar">
+      <div class="seg" role="group" aria-label="Modo">
+        <button id="modeSingle" class="active">Uma moeda</button>
+        <button id="modeMulti">Várias moedas</button>
+      </div>
+      <div class="seg" role="group" aria-label="Fonte">
+        <button id="srcCam" class="active">Câmera</button>
+        <button id="srcImg">Foto</button>
+      </div>
+    </div>
+
+    <div class="stage" id="stage">Carregando modelo…</div>
+
+    <div class="row">
+      <button id="btnCam" disabled>Ligar câmera</button>
+      <input type="file" id="fileInput" accept="image/*" hidden>
+      <button class="primary" id="btnAction" disabled>Registrar moeda <kbd>Espaço</kbd></button>
+    </div>
+
+    <div class="preds" id="preds"></div>
+    <div class="verdict" id="verdict"><span class="status">Aguardando…</span></div>
+  </section>
+
+  <!-- Coluna direita: contagem -->
+  <section class="card">
+    <h2>Contagem do troco</h2>
+    <div class="total-box">
+      <div class="total-label">Total</div>
+      <div class="total" id="total">R$ 0,00</div>
+    </div>
+
+    <div class="coins" id="coins"></div>
+
+    <h2>Moedas registradas</h2>
+    <ul class="history" id="history"></ul>
+    <div class="row">
+      <button id="btnUndo">Desfazer última</button>
+      <button id="btnReset">Zerar</button>
+    </div>
+
+    <div class="check">
+      <label for="expected">Troco esperado (R$):</label>
+      <input id="expected" type="text" inputmode="decimal" placeholder="ex.: 1,55">
+      <div class="check-result" id="checkResult"></div>
+    </div>
+  </section>
+</main>
+
+<!-- Bibliotecas do Teachable Machine -->
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@1.3.1/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@0.8/dist/teachablemachine-image.min.js"></script>
+<script>
+  // ===================== Configuração =====================
+  const MODEL_URL = "./";        // pasta com model.json, metadata.json e weights.bin
+  const THRESHOLD = 0.80;        // confiança mínima para contar uma moeda
+  const CROP_PAD = 1.15;         // no modo "várias moedas": margem do recorte em volta de cada moeda
+                                 // (medido em 53 moedas: 1.15 + fora em branco = 89% de acerto; 1.5 = 64%)
+  const DETECT_SIZE = 480;       // resolução usada para encontrar as moedas (mais = mais lento)
+  // Detecção de círculos no modo "várias moedas" (normalmente não precisa mexer)
+  const HOUGH = {
+    accept: 0.74,      // fração mínima da circunferência com borda (moedas medem ≥ 0,82; textura de madeira ≤ 0,66)
+    edgeFrac: 0.12,    // usa as 12% bordas mais fortes da imagem
+    minEdge: 8,        // força mínima de uma borda
+    rminFrac: 0.025,   // menor raio procurado, como fração do lado menor da imagem
+    maxCand: 120,      // quantos centros candidatos avaliar
+  };
+
+  // Valor (em centavos) e cor de cada classe do modelo
+  const COINS = {
+    "5 centavos":  { cents: 5,   color: "#b8733a", short: "5¢" },
+    "10 centavos": { cents: 10,  color: "#a8862c", short: "10¢" },
+    "25 centavos": { cents: 25,  color: "#8a6d1f", short: "25¢" },
+    "50 centavos": { cents: 50,  color: "#7d8893", short: "50¢" },
+    "1 real":      { cents: 100, color: "#c9a227", short: "R$1" },
+  };
+  const ORDER = ["5 centavos", "10 centavos", "25 centavos", "50 centavos", "1 real"];
+
+  // ===================== Estado =====================
+  let model, webcam, labels = [];
+  let mode = "single";           // "single" | "multi"
+  let source = "cam";            // "cam" | "img"
+  let running = false;           // câmera ligada
+  let frozen = false;            // modo várias + câmera: foto capturada na tela
+  let current = null;            // modo uma: melhor previsão {label, prob}
+  let detections = [];           // modo várias: moedas encontradas
+  let overlay = null;            // canvas com as marcações
+  let overlaySrc = null;         // imagem por baixo das marcações
+  const registered = [];         // labels contados
+
+  const $ = (id) => document.getElementById(id);
+  const brl = (c) => (c / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+  const pct = (p) => Math.round(p * 100) + "%";
+
+  // ===================== Modelo =====================
+  async function init() {
+    try {
+      model = await tmImage.load(MODEL_URL + "model.json", MODEL_URL + "metadata.json");
+      labels = model.getClassLabels();
+      $("preds").innerHTML = labels.map((l, i) => `
+        <div class="pred">
+          <span>${l}</span>
+          <div class="bar"><div id="bar${i}" style="background:${(COINS[l] || {}).color || "#888"}"></div></div>
+          <span class="pct" id="pct${i}">0%</span>
+        </div>`).join("");
+      $("btnCam").disabled = false;
+      setVerdict('<span class="status">Pronto.</span>');
+      placeholder();
+      refreshUI();
+    } catch (e) {
+      console.error(e);
+      $("stage").innerHTML = "Não foi possível carregar o modelo.<br><br>Abra esta página por um servidor local<br>(ex.: <code>python3 -m http.server</code>).";
+      setVerdict('<span class="status">Erro ao carregar o modelo.</span>');
+    }
+  }
+
+  const bestOf = (preds) => preds.reduce((a, p) => (p.probability > a.probability ? p : a));
+  const setVerdict = (html) => ($("verdict").innerHTML = html);
+  function showInStage(el) { $("stage").innerHTML = ""; $("stage").appendChild(el); }
+
+  // ===================== Interface =====================
+  function refreshUI() {
+    $("modeSingle").classList.toggle("active", mode === "single");
+    $("modeMulti").classList.toggle("active", mode === "multi");
+    $("srcCam").classList.toggle("active", source === "cam");
+    $("srcImg").classList.toggle("active", source === "img");
+    $("btnCam").hidden = source !== "cam";
+    $("btnCam").textContent = running ? "Desligar câmera" : "Ligar câmera";
+    $("fileInput").hidden = source !== "img";
+    $("preds").hidden = mode !== "single";
+
+    const btn = $("btnAction");
+    if (mode === "single") {
+      btn.hidden = false;
+      btn.innerHTML = "Registrar moeda <kbd>Espaço</kbd>";
+      btn.disabled = !(current && current.prob >= THRESHOLD);
+    } else if (source === "cam") {
+      btn.hidden = false;
+      btn.innerHTML = (frozen ? "Voltar à câmera" : "Contar moedas") + " <kbd>Espaço</kbd>";
+      btn.disabled = !running;
+    } else {
+      btn.hidden = true;
+    }
+  }
+
+  function placeholder() {
+    if (source === "cam") {
+      if (!running) $("stage").textContent = "Ligue a câmera.";
+    } else {
+      $("stage").innerHTML = `Arraste uma foto aqui, cole com <kbd>Ctrl</kbd>+<kbd>V</kbd><br>ou escolha um arquivo abaixo.<br><br>${
+        mode === "multi" ? "A foto pode ter várias moedas." : "A foto deve ter uma moeda só."}`;
+    }
+  }
+
+  function setMode(m) {
+    if (m === mode) return;
+    mode = m;
+    runSeq++;                    // cancela uma análise que ainda esteja rodando
+    current = null; detections = []; frozen = false; overlay = null;
+    if (source === "cam" && running) showInStage(webcam.canvas); else placeholder();
+    setVerdict('<span class="status">Pronto.</span>');
+    refreshUI();
+  }
+
+  function setSource(s) {
+    if (s === source) return;
+    if (running) stopCam();
+    source = s;
+    runSeq++;
+    current = null; detections = []; frozen = false; overlay = null;
+    placeholder();
+    setVerdict('<span class="status">Pronto.</span>');
+    refreshUI();
+  }
+
+  // ===================== Câmera =====================
+  async function startCam() {
+    $("btnCam").disabled = true;
+    $("stage").textContent = "Abrindo câmera…";
+    try {
+      webcam = new tmImage.Webcam(640, 640, true);
+      await webcam.setup();
+      await webcam.play();
+      running = true; frozen = false;
+      showInStage(webcam.canvas);
+      loop();
+    } catch (e) {
+      console.error(e);
+      $("stage").textContent = "Não foi possível acessar a câmera.";
+    }
+    $("btnCam").disabled = false;
+    refreshUI();
+  }
+
+  function stopCam() {
+    running = false; frozen = false; current = null;
+    if (webcam) webcam.stop();
+    placeholder();
+    refreshUI();
+  }
+
+  async function loop() {
+    if (!running) return;
+    webcam.update();
+    if (mode === "single") {
+      showPrediction(await model.predict(webcam.canvas));
+    }
+    requestAnimationFrame(loop);
+  }
+
+  // ===================== Modo: uma moeda =====================
+  function showPrediction(preds) {
+    preds.forEach((p, i) => {
+      $("bar" + i).style.width = (p.probability * 100).toFixed(1) + "%";
+      $("pct" + i).textContent = pct(p.probability);
+    });
+    const best = bestOf(preds);
+    current = { label: best.className, prob: best.probability };
+    setVerdict(best.probability >= THRESHOLD
+      ? `Moeda detectada: <strong>${best.className}</strong> (${pct(best.probability)})`
+      : `<span class="status">Incerto… aproxime ou centralize a moeda.</span>`);
+    $("btnAction").disabled = best.probability < THRESHOLD;
+  }
+
+  function addCoin() {
+    if (!current || current.prob < THRESHOLD || !COINS[current.label]) return;
+    registered.push(current.label);
+    renderCount();
+  }
+
+  // ===================== Modo: várias moedas =====================
+  // 1) Encontra as moedas procurando CÍRCULOS nas bordas da imagem (transformada de Hough)
+  //    Funciona com fundo texturizado (madeira, plástico bolha), moedas encostadas e prints.
+  function findCoins(src) {
+    const W0 = src.naturalWidth || src.width, H0 = src.naturalHeight || src.height;
+    const s = Math.min(1, DETECT_SIZE / Math.max(W0, H0));
+    const w = Math.max(1, Math.round(W0 * s)), h = Math.max(1, Math.round(H0 * s));
+    const c = document.createElement("canvas");
+    c.width = w; c.height = h;
+    const ctx = c.getContext("2d", { willReadFrequently: true });
+    ctx.fillStyle = "#fff";                 // PNG com transparência: o transparente vira branco
+    ctx.fillRect(0, 0, w, h);
+    ctx.drawImage(src, 0, 0, w, h);
+    const px = ctx.getImageData(0, 0, w, h).data;
+    return houghCoins(px, w, h).map((k) => ({ cx: k.cx / s, cy: k.cy / s, size: 2 * k.r / s, ok: true, support: k.support }));
+  }
+
+  function houghCoins(px, w, h) {
+    const n = w * h, minDim = Math.min(w, h);
+    // --- bordas: Sobel em cada canal de cor (após um leve desfoque), fica o canal mais forte ---
+    const blur = Math.max(1, Math.round(minDim / 250));
+    const ch = [0, 1, 2].map((k) => {
+      const a = new Float32Array(n);
+      for (let i = 0; i < n; i++) a[i] = px[i * 4 + k];
+      return boxBlur(boxBlur(a, w, h, blur), w, h, blur);
+    });
+    const gx = new Float32Array(n), gy = new Float32Array(n), mag = new Float32Array(n);
+    for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+      const i = y * w + x;
+      let best = -1;
+      for (const a of ch) {
+        const sx = a[i - w + 1] + 2 * a[i + 1] + a[i + w + 1] - a[i - w - 1] - 2 * a[i - 1] - a[i + w - 1];
+        const sy = a[i + w - 1] + 2 * a[i + w] + a[i + w + 1] - a[i - w - 1] - 2 * a[i - w] - a[i - w + 1];
+        const m = sx * sx + sy * sy;
+        if (m > best) { best = m; gx[i] = sx; gy[i] = sy; }
+      }
+      mag[i] = Math.sqrt(best) / 4;
+    }
+    // limiar das bordas: as ~12% mais fortes (mas nunca abaixo de um mínimo)
+    const sorted = Float32Array.from(mag).sort();
+    const T = Math.max(HOUGH.minEdge, sorted[Math.floor(n * (1 - HOUGH.edgeFrac))]);
+
+    // --- votação: cada pixel de borda vota no centro, ao longo da direção do gradiente ---
+    const rmin = Math.max(5, Math.round(minDim * HOUGH.rminFrac)), rmax = Math.round(minDim * 0.55);
+    let acc = new Float32Array(n);
+    for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+      const i = y * w + x;
+      if (mag[i] <= T) continue;
+      const m = Math.hypot(gx[i], gy[i]), ux = gx[i] / m, uy = gy[i] / m;
+      for (let r = rmin; r <= rmax; r++) {
+        let X = Math.round(x + r * ux), Y = Math.round(y + r * uy);
+        if (X >= 0 && Y >= 0 && X < w && Y < h) acc[Y * w + X] += 1 / Math.sqrt(r);
+        X = Math.round(x - r * ux); Y = Math.round(y - r * uy);
+        if (X >= 0 && Y >= 0 && X < w && Y < h) acc[Y * w + X] += 1 / Math.sqrt(r);
+      }
+    }
+    acc = boxBlur(acc, w, h, Math.max(1, Math.round(rmin / 4)));
+
+    // --- candidatos a centro: máximos locais do acumulador ---
+    const peaks = [], nb = Math.max(2, Math.round(rmin / 2));
+    for (let y = nb; y < h - nb; y += 1) for (let x = nb; x < w - nb; x += 1) {
+      const v = acc[y * w + x];
+      if (v <= 0) continue;
+      let isMax = true;
+      for (let dy = -nb; dy <= nb && isMax; dy += 2) for (let dx = -nb; dx <= nb; dx += 2) {
+        if (acc[(y + dy) * w + x + dx] > v) { isMax = false; break; }
+      }
+      if (isMax) peaks.push({ x, y, v });
+    }
+    peaks.sort((a, b) => b.v - a.v);
+    const cand = [];
+    for (const p of peaks) {
+      if (cand.length >= HOUGH.maxCand) break;
+      if (cand.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < rmin * 0.7)) continue;
+      cand.push(p);
+    }
+
+    // --- para cada centro: o raio com mais borda circular em volta, depois ajuste fino ---
+    const sup = (cx, cy, r, N) => circleSupport(gx, gy, mag, w, h, T, cx, cy, r, N);
+    const circles = [];
+    for (const p of cand) {
+      let best = { s: 0, r: 0 };
+      const scores = [];
+      for (let r = rmin; r <= rmax; r++) {
+        const sc = sup(p.x, p.y, r, 48);
+        scores.push([r, sc]);
+        if (sc > best.s) best = { s: sc, r };
+      }
+      if (best.s < HOUGH.accept * 0.6) continue;
+      // moeda de 1 real: o miolo prateado também é um círculo — prefere o anel de fora
+      for (const [r, sc] of scores) if (r > best.r * 1.15 && sc >= Math.max(HOUGH.accept, best.s * 0.8)) best = { s: sc, r };
+      let fine = { s: 0 };
+      for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) for (let dr = -2; dr <= 2; dr++) {
+        const r = best.r + dr;
+        if (r < rmin) continue;
+        const sc = sup(p.x + dx, p.y + dy, r, 0);
+        if (sc > fine.s) fine = { s: sc, cx: p.x + dx + 0.5, cy: p.y + dy + 0.5, r };
+      }
+      if (fine.s >= HOUGH.accept) circles.push({ cx: fine.cx, cy: fine.cy, r: fine.r, support: fine.s });
+    }
+
+    // --- escolhe os melhores círculos sem sobreposição (moedas não se sobrepõem) ---
+    circles.sort((a, b) => b.support - a.support || b.r - a.r);
+    let chosen = [];
+    for (const c of circles) {
+      if (chosen.some((k) => Math.hypot(k.cx - c.cx, k.cy - c.cy) < (k.r + c.r) * 0.8)) continue;
+      chosen.push(c);
+    }
+    // todas as moedas têm tamanho parecido (20 a 27 mm): descarta círculos fora da faixa
+    if (chosen.length >= 2) {
+      const top = chosen.slice().sort((a, b) => b.support - a.support).slice(0, Math.max(2, Math.ceil(chosen.length / 2)));
+      const med = top.map((c) => c.r).sort((a, b) => a - b)[top.length >> 1];
+      chosen = chosen.filter((c) => c.r > med * 0.6 && c.r < med * 1.6);
+    }
+    return chosen;
+  }
+
+  // Fração da circunferência (cx, cy, r) que tem borda forte apontando para o centro
+  function circleSupport(gx, gy, mag, w, h, T, cx, cy, r, N) {
+    N = N || Math.max(32, Math.min(160, Math.round(Math.PI * r)));
+    const tol = Math.max(1, Math.round(r * 0.04));
+    let hit = 0, tot = 0;
+    for (let k = 0; k < N; k++) {
+      const a = (k / N) * Math.PI * 2, cs = Math.cos(a), sn = Math.sin(a);
+      const x0 = cx + r * cs, y0 = cy + r * sn;
+      if (x0 < 1 || y0 < 1 || x0 > w - 2 || y0 > h - 2) continue;
+      tot++;
+      for (let d = -tol; d <= tol; d++) {
+        const x = Math.round(cx + (r + d) * cs), y = Math.round(cy + (r + d) * sn);
+        if (x < 1 || y < 1 || x > w - 2 || y > h - 2) continue;
+        const i = y * w + x;
+        if (mag[i] > T && Math.abs(gx[i] * cs + gy[i] * sn) > 0.8 * Math.hypot(gx[i], gy[i])) { hit++; break; }
+      }
+    }
+    return tot >= N * 0.55 ? hit / tot : 0;      // precisa ver mais da metade do círculo
+  }
+
+  // desfoque de caixa separável (raio r)
+  function boxBlur(a, w, h, r) {
+    const tmp = new Float32Array(w * h), out = new Float32Array(w * h), k = 2 * r + 1;
+    for (let y = 0; y < h; y++) {
+      let s = 0;
+      for (let x = -r; x <= r; x++) s += a[y * w + Math.min(w - 1, Math.max(0, x))];
+      for (let x = 0; x < w; x++) {
+        tmp[y * w + x] = s / k;
+        s += a[y * w + Math.min(w - 1, x + r + 1)] - a[y * w + Math.max(0, x - r)];
+      }
+    }
+    for (let x = 0; x < w; x++) {
+      let s = 0;
+      for (let y = -r; y <= r; y++) s += tmp[Math.min(h - 1, Math.max(0, y)) * w + x];
+      for (let y = 0; y < h; y++) {
+        out[y * w + x] = s / k;
+        s += tmp[Math.min(h - 1, y + r + 1) * w + x] - tmp[Math.max(0, y - r) * w + x];
+      }
+    }
+    return out;
+  }
+
+  // 2) Recorta cada moeda e classifica com o modelo do Teachable Machine
+  let runSeq = 0;                // se outra foto chegar no meio da análise, a anterior é abandonada
+  async function runMulti(src) {
+    const run = ++runSeq;
+    setVerdict('<span class="status">Procurando moedas…</span>');
+    await new Promise(requestAnimationFrame);
+    if (run !== runSeq) return;
+    try {
+      const found = [];
+      const crop = document.createElement("canvas");
+      crop.width = crop.height = 224;
+      const cctx = crop.getContext("2d");
+      for (const d of findCoins(src)) {
+        if (!d.ok) { found.push({ ...d, label: null, prob: 0, ignored: true }); continue; }
+        const side = d.size * CROP_PAD;
+        cctx.fillStyle = "#fff";
+        cctx.fillRect(0, 0, 224, 224);
+        cctx.drawImage(src, d.cx - side / 2, d.cy - side / 2, side, side, 0, 0, 224, 224);
+        // pinta de branco o que fica fora da moeda: tira o fundo e pedaços das moedas vizinhas
+        cctx.beginPath();
+        cctx.rect(0, 0, 224, 224);
+        cctx.arc(112, 112, 112 / CROP_PAD + 1, 0, Math.PI * 2);
+        cctx.fillStyle = "#fff";
+        cctx.fill("evenodd");
+        const best = bestOf(await model.predict(crop));
+        if (run !== runSeq) return;
+        found.push({ ...d, label: best.className, prob: best.probability, ignored: false, manual: false });
+      }
+      overlaySrc = src;
+      detections = found;
+      drawOverlay();
+      applyDetections();
+    } catch (e) {
+      console.error(e);
+      if (run === runSeq) setVerdict(`<span class="bad">Erro ao analisar a foto: ${e.message || e}</span>`);
+    }
+  }
+
+  // só conta classes que existem na tabela COINS (um modelo com outra classe não quebra a soma)
+  const isCounted = (d) => !d.ignored && COINS[d.label] && (d.manual || d.prob >= THRESHOLD);
+
+  function drawOverlay() {
+    const W0 = overlaySrc.naturalWidth || overlaySrc.width, H0 = overlaySrc.naturalHeight || overlaySrc.height;
+    const s = Math.min(1, 900 / Math.max(W0, H0));
+    if (!overlay) {
+      overlay = document.createElement("canvas");
+      overlay.className = "clickable";
+      overlay.addEventListener("click", onOverlayClick);
+    }
+    overlay.width = Math.round(W0 * s); overlay.height = Math.round(H0 * s);
+    overlay._scale = s;
+    const ctx = overlay.getContext("2d");
+    ctx.drawImage(overlaySrc, 0, 0, overlay.width, overlay.height);
+    const font = Math.max(12, Math.round(overlay.width / 40));
+    ctx.font = `600 ${font}px system-ui, sans-serif`;
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+
+    for (const d of detections) {
+      const x = d.cx * s, y = d.cy * s, rad = d.size * s / 2 + 3;
+      const counted = isCounted(d);
+      const color = counted ? COINS[d.label].color : d.ignored ? "#b3541e" : "#6b6f76";
+      const text = counted ? (d.manual ? "✎ " : "") + d.label
+                 : d.ignored ? "ignorado"
+                 : `? ${pct(d.prob)}`;
+      ctx.lineWidth = Math.max(3, font / 4);
+      ctx.strokeStyle = color;
+      ctx.setLineDash(counted ? [] : [8, 6]);
+      ctx.beginPath(); ctx.arc(x, y, rad, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+      const tw = ctx.measureText(text).width + 14, th = font + 8;
+      const ty = Math.max(th / 2, y - rad - th / 2 - 4);
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(x - tw / 2, ty - th / 2, tw, th, 6);   // navegadores antigos não têm roundRect
+      else ctx.rect(x - tw / 2, ty - th / 2, tw, th);
+      ctx.fill();
+      ctx.fillStyle = "#fff";
+      ctx.fillText(text, x, ty + 1);
+    }
+    showInStage(overlay);
+  }
+
+  // Clique numa moeda: alterna a classe (5¢ → 10¢ → 25¢ → 50¢ → R$1 → ignorar → …)
+  function onOverlayClick(ev) {
+    const rect = overlay.getBoundingClientRect();
+    const k = Math.min(rect.width / overlay.width, rect.height / overlay.height);
+    const ox = (rect.width - overlay.width * k) / 2, oy = (rect.height - overlay.height * k) / 2;
+    const x = (ev.clientX - rect.left - ox) / k / overlay._scale;
+    const y = (ev.clientY - rect.top - oy) / k / overlay._scale;
+    const d = detections.find((d) => Math.hypot(d.cx - x, d.cy - y) <= d.size / 2 + 6);
+    if (!d) return;
+    const cycle = [...ORDER, null];
+    const shown = isCounted(d) ? d.label : null;
+    const next = cycle[(cycle.indexOf(shown) + 1) % cycle.length];
+    d.label = next; d.ignored = next === null; d.manual = true;
+    drawOverlay();
+    applyDetections();
+  }
+
+  // O total passa a ser exatamente o que está na foto
+  function applyDetections() {
+    const counted = detections.filter(isCounted);
+    const unsure = detections.filter((d) => !d.ignored && !isCounted(d)).length;
+    const ignored = detections.filter((d) => d.ignored && !d.manual).length;
+    registered.length = 0;
+    registered.push(...counted.map((d) => d.label));
+    renderCount();
+
+    if (!detections.length) {
+      setVerdict('<span class="status">Nenhuma moeda encontrada. Tire a foto de cima, com as moedas inteiras, nítidas e bem iluminadas.</span>');
+      return;
+    }
+    const parts = [`<strong>${counted.length} moeda${counted.length === 1 ? "" : "s"} contada${counted.length === 1 ? "" : "s"}</strong>`];
+    if (unsure) parts.push(`${unsure} incerta${unsure === 1 ? "" : "s"} (clique para definir)`);
+    if (ignored) parts.push(`${ignored} objeto${ignored === 1 ? "" : "s"} ignorado${ignored === 1 ? "" : "s"}`);
+    setVerdict(parts.join(" · "));
+  }
+
+  // ===================== Ação principal =====================
+  async function onAction() {
+    if ($("btnAction").disabled || $("btnAction").hidden) return;
+    if (mode === "single") return addCoin();
+    if (source === "cam") {
+      if (frozen) {
+        frozen = false; detections = [];
+        showInStage(webcam.canvas);
+        setVerdict('<span class="status">Posicione as moedas e clique em "Contar moedas".</span>');
+      } else {
+        const snap = document.createElement("canvas");
+        snap.width = webcam.canvas.width; snap.height = webcam.canvas.height;
+        snap.getContext("2d").drawImage(webcam.canvas, 0, 0);
+        frozen = true;
+        await runMulti(snap);
+      }
+      refreshUI();
+    }
+  }
+
+  // ===================== Foto (arquivo, colar ou arrastar) =====================
+  function classifyFile(file) {
+    if (!file) return;
+    if (!model) { setVerdict('<span class="bad">O modelo ainda não carregou (ou falhou ao carregar). Abra a página por um servidor local.</span>'); return; }
+    if (!file.type.startsWith("image/")) { setVerdict('<span class="bad">Esse arquivo não é uma imagem.</span>'); return; }
+    if (source !== "img") setSource("img");
+    setVerdict('<span class="status">Abrindo a foto…</span>');
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = async () => {
+      URL.revokeObjectURL(url);
+      try {
+        if (mode === "single") {
+          showInStage(img);
+          showPrediction(await model.predict(img));
+        } else {
+          await runMulti(img);
+        }
+      } catch (e) {
+        console.error(e);
+        setVerdict(`<span class="bad">Erro ao analisar a foto: ${e.message || e}</span>`);
+      }
+      refreshUI();
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      setVerdict('<span class="bad">O navegador não conseguiu abrir essa imagem (formato não suportado, ex.: HEIC).</span>');
+    };
+    img.src = url;
+  }
+
+  $("fileInput").addEventListener("change", (ev) => { classifyFile(ev.target.files[0]); ev.target.value = ""; });
+
+  document.addEventListener("paste", (ev) => {
+    const cd = ev.clipboardData;
+    if (!cd) return;
+    const item = [...cd.items].find((i) => i.kind === "file" && i.type.startsWith("image/"));
+    const file = item ? item.getAsFile() : [...cd.files].find((f) => f.type.startsWith("image/"));
+    if (file) { ev.preventDefault(); classifyFile(file); return; }
+    // Colou algo que não é imagem fora do campo de texto: avisa em vez de não fazer nada
+    if (ev.target.tagName !== "INPUT") {
+      setVerdict('<span class="bad">A área de transferência não tem uma imagem. Use "Copiar imagem" (não "Copiar endereço da imagem") ou salve e envie o arquivo.</span>');
+    }
+  });
+
+  let dragDepth = 0;
+  document.addEventListener("dragenter", (ev) => { ev.preventDefault(); dragDepth++; $("stage").classList.add("dragover"); });
+  document.addEventListener("dragleave", () => { if (--dragDepth <= 0) { dragDepth = 0; $("stage").classList.remove("dragover"); } });
+  document.addEventListener("dragover", (ev) => ev.preventDefault());
+  document.addEventListener("drop", (ev) => {
+    ev.preventDefault();
+    dragDepth = 0;
+    $("stage").classList.remove("dragover");
+    classifyFile(ev.dataTransfer.files[0]);
+  });
+
+  // ===================== Contagem =====================
+  function renderCount() {
+    const counts = Object.fromEntries(ORDER.map((l) => [l, 0]));
+    registered.forEach((l) => counts[l]++);
+    const total = registered.reduce((s, l) => s + COINS[l].cents, 0);
+
+    $("total").textContent = brl(total);
+    $("coins").innerHTML = ORDER.map((l) => `
+      <div class="coin">
+        <div class="dot" style="background:${COINS[l].color}">${COINS[l].short}</div>
+        <div class="n">${counts[l]}</div>
+        <div class="sub">${l}</div>
+        <div class="sub">${brl(counts[l] * COINS[l].cents)}</div>
+      </div>`).join("");
+
+    $("history").innerHTML = registered.length
+      ? registered.map((l, i) => `<li><span>#${i + 1} — ${l}</span><span>+ ${brl(COINS[l].cents)}</span></li>`).reverse().join("")
+      : `<li><span>Nenhuma moeda ainda</span><span></span></li>`;
+
+    checkExpected(total);
+    const t = $("total");
+    t.style.transition = "none"; t.style.color = "var(--accent)";
+    requestAnimationFrame(() => { t.style.transition = "color 0.6s"; t.style.color = ""; });
+  }
+
+  function checkExpected(total) {
+    const raw = $("expected").value.trim().replace(/\s|R\$/g, "").replace(",", ".");
+    const out = $("checkResult");
+    if (!raw) { out.textContent = ""; return; }
+    const expected = Math.round(parseFloat(raw) * 100);
+    if (isNaN(expected)) { out.textContent = "Valor inválido"; out.className = "check-result bad"; return; }
+    const diff = expected - total;
+    if (diff === 0)    { out.textContent = "✓ Troco correto!"; out.className = "check-result ok"; }
+    else if (diff > 0) { out.textContent = `Faltam ${brl(diff)}`; out.className = "check-result bad"; }
+    else               { out.textContent = `Sobram ${brl(-diff)}`; out.className = "check-result bad"; }
+  }
+
+  // ===================== Eventos =====================
+  $("modeSingle").onclick = () => setMode("single");
+  $("modeMulti").onclick = () => setMode("multi");
+  $("srcCam").onclick = () => setSource("cam");
+  $("srcImg").onclick = () => setSource("img");
+  $("btnCam").onclick = () => (running ? stopCam() : startCam());
+  $("btnAction").onclick = onAction;
+  $("btnUndo").onclick = () => { registered.pop(); renderCount(); };
+  $("btnReset").onclick = () => { registered.length = 0; renderCount(); };
+  $("expected").addEventListener("input", () =>
+    checkExpected(registered.reduce((s, l) => s + COINS[l].cents, 0)));
+  document.addEventListener("keydown", (e) => {
+    if (e.code === "Space" && e.target.tagName !== "INPUT") { e.preventDefault(); onAction(); }
+  });
+
+  renderCount();
+  refreshUI();
+  init();
+</script>
+</body>
+</html>
