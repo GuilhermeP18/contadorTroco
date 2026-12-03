@@ -119,6 +119,7 @@
 
     <div class="row">
       <button id="btnCam" disabled>Ligar câmera</button>
+      <button id="btnFlipCam" hidden>🔄 Trocar câmera</button>
       <input type="file" id="fileInput" accept="image/*" hidden>
       <button class="primary" id="btnAction" disabled>Registrar moeda <kbd>Espaço</kbd></button>
     </div>
@@ -186,6 +187,10 @@
   let mode = "single";           // "single" | "multi"
   let source = "cam";            // "cam" | "img"
   let running = false;           // câmera ligada
+  let facing = "user";           // "user" = frontal | "environment" = traseira
+  try { if (localStorage.getItem("camFacing") === "environment") facing = "environment"; } catch {}
+  let hasMultiCam = false;       // o aparelho tem mais de uma câmera (celular)
+  let camGen = 0;                // cada vez que a câmera liga/desliga, o loop antigo para
   let frozen = false;            // modo várias + câmera: foto capturada na tela
   let current = null;            // modo uma: melhor previsão {label, prob}
   let detections = [];           // modo várias: moedas encontradas
@@ -231,6 +236,8 @@
     $("srcImg").classList.toggle("active", source === "img");
     $("btnCam").hidden = source !== "cam";
     $("btnCam").textContent = running ? "Desligar câmera" : "Ligar câmera";
+    $("btnFlipCam").hidden = source !== "cam" || !running || !(hasMultiCam || facing !== "user");
+    $("btnFlipCam").textContent = facing === "user" ? "🔄 Câmera traseira" : "🔄 Câmera frontal";
     $("fileInput").hidden = source !== "img";
     $("preds").hidden = mode !== "single";
 
@@ -280,37 +287,58 @@
 
   // ===================== Câmera =====================
   async function startCam() {
-    $("btnCam").disabled = true;
+    $("btnCam").disabled = $("btnFlipCam").disabled = true;
     $("stage").textContent = "Abrindo câmera…";
+    const gen = ++camGen;
     try {
-      webcam = new tmImage.Webcam(640, 640, true);
-      await webcam.setup();
+      // frontal: imagem espelhada (como um espelho); traseira: imagem normal
+      webcam = new tmImage.Webcam(640, 640, facing === "user");
+      await webcam.setup({ facingMode: facing });
       await webcam.play();
-      running = true; frozen = false;
+      running = true; frozen = false; detections = [];
       showInStage(webcam.canvas);
-      loop();
+      loop(gen);
+      // só depois da permissão o navegador informa quantas câmeras existem
+      try {
+        const devs = await navigator.mediaDevices.enumerateDevices();
+        hasMultiCam = devs.filter((d) => d.kind === "videoinput").length > 1;
+      } catch { hasMultiCam = false; }
     } catch (e) {
       console.error(e);
+      running = false;
+      try { webcam.stop(); } catch {}   // libera a câmera se ela chegou a abrir
       $("stage").textContent = "Não foi possível acessar a câmera.";
     }
-    $("btnCam").disabled = false;
+    $("btnCam").disabled = $("btnFlipCam").disabled = false;
     refreshUI();
   }
 
   function stopCam() {
+    camGen++;
     running = false; frozen = false; current = null;
     if (webcam) webcam.stop();
     placeholder();
     refreshUI();
   }
 
-  async function loop() {
-    if (!running) return;
+  // alterna entre câmera frontal e traseira (lembra a escolha para a próxima vez)
+  async function switchCam() {
+    facing = facing === "user" ? "environment" : "user";
+    try { localStorage.setItem("camFacing", facing); } catch {}
+    if (!running) { refreshUI(); return; }
+    stopCam();                   // o celular geralmente não abre duas câmeras ao mesmo tempo
+    await startCam();
+  }
+
+  async function loop(gen) {
+    if (!running || gen !== camGen) return;
     webcam.update();
     if (mode === "single") {
-      showPrediction(await model.predict(webcam.canvas));
+      const preds = await model.predict(webcam.canvas);
+      if (!running || gen !== camGen) return;   // a câmera foi trocada/desligada enquanto o modelo pensava
+      showPrediction(preds);
     }
-    requestAnimationFrame(loop);
+    requestAnimationFrame(() => loop(gen));
   }
 
   // ===================== Modo: uma moeda =====================
@@ -729,6 +757,7 @@
   $("srcCam").onclick = () => setSource("cam");
   $("srcImg").onclick = () => setSource("img");
   $("btnCam").onclick = () => (running ? stopCam() : startCam());
+  $("btnFlipCam").onclick = switchCam;
   $("btnAction").onclick = onAction;
   $("btnUndo").onclick = () => { registered.pop(); renderCount(); };
   $("btnReset").onclick = () => { registered.length = 0; renderCount(); };
